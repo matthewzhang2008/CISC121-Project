@@ -15,6 +15,7 @@ def button_tile(root, colour):
     for y in range(20):
         row = []
         for x in range(20):
+            # Blend the outermost corner pixels into white to soften the button outline.
             distance = math.hypot(max(abs(x - 9.5) - 2, 0), max(abs(y - 9.5) - 2, 0))
             opacity = max(0, min(1, 8 - distance))
             row.append("#%02x%02x%02x" % tuple(round(255 + opacity*(c-255)) for c in rgb))
@@ -27,6 +28,7 @@ def apply_theme(root):
     style = ttk.Style(root)
     style.theme_use("clam")
     available = set(font.families(root))
+    # Use the first installed font in the list, with Tk's own font as the fallback.
     family = next((f for f in ("Inter", "Segoe UI", "Helvetica Neue", "DejaVu Sans") if f in available),
                   font.nametofont("TkDefaultFont").actual("family"))
     for name in ("TkDefaultFont", "TkTextFont", "TkHeadingFont", "TkMenuFont"):
@@ -35,6 +37,8 @@ def apply_theme(root):
     style.configure(".", font="TkDefaultFont", foreground=INK, background="white",
                     bordercolor="#bacde0", lightcolor="#d9e5ef", darkcolor="#b6cbdd",
                     fieldbackground="white", selectbackground="#cce3ff", selectforeground=INK)
+    # Screens refer to these named heading styles instead of choosing a font size for each
+    # label.
     for name, size in (("Hero", 36), ("Title", 21), ("Section", 13)):
         style.configure(name+".TLabel", font=(family, size, "bold"), foreground="#12365f")
     style.configure("Note.TLabel", foreground="#486681")
@@ -45,11 +49,13 @@ def apply_theme(root):
     style.map("TCombobox", fieldbackground=[("readonly", "#f2f7fc")])
     style.map("TEntry", fieldbackground=[("disabled", "#eef3f7")])
     style.map("TCheckbutton", background=[("active", "#eff6ff")])
+    # The open dropdown is a Tk listbox with its own colour options.
     root.option_add("*TCombobox*Listbox.foreground", INK)
     root.option_add("*TCombobox*Listbox.background", "white")
     root.option_add("*TCombobox*Listbox.selectBackground", BLUE)
     root.option_add("*TCombobox*Listbox.selectForeground", "white")
 
+    # Keep the images alive for as long as the window uses them. Tk stores the image names.
     root.button_images = []
     for name, colours, text in (
         ("TButton", ("#e8f1fb", "#d6e8fa", "#c2dcf6"), INK),
@@ -60,6 +66,7 @@ def apply_theme(root):
         edge = name + ".rounded"
         style.element_create(edge, "image", tiles[0], ("disabled", tiles[3]),
                              ("pressed", tiles[2]), ("active", tiles[1]), border=8, sticky="nsew")
+        # Wrap the label and its keyboard focus indicator inside the rounded image.
         style.layout(name, [(edge, {"sticky":"nsew","children":[("Button.focus", {"sticky":"nsew",
             "children":[("Button.padding", {"sticky":"nsew","children":[("Button.label", {"sticky":"nsew"})]})]})]})])
         style.configure(name, font=(family, 10, "bold"), padding=(13, 6), anchor="center",

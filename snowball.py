@@ -4,6 +4,8 @@ import time
 from basketball import Basketball, DT, GRAVITY, R
 
 
+# The launch controls and flight come from Basketball. This challenge changes what counts as a
+# hit.
 class Snowball(Basketball):
     title = "Snowball ledge"
     target_name = "Snowman"
@@ -16,11 +18,15 @@ class Snowball(Basketball):
 
     def hit_target(self, old):
         x, y = self.ball
+        # Test the body and head separately. Two circles touch when their centres are within
+        # the sum of their radii.
         return (math.hypot(x-self.hx, y-self.hy) <= R+19 or
                 math.hypot(x-self.hx, y-self.hy+30) <= R+13)
 
     def finish(self, made):
         if made and self.slide is None:
+            # Save the instant of impact so the short fall animation can run before the level
+            # ends.
             self.slide = self.frames * DT
             self.state = "sliding"
             self.message.set("Hit! Watch the snowman slide off the ledge.")
@@ -30,6 +36,7 @@ class Snowball(Basketball):
 
     def tick(self):
         if self.state != "sliding":
+            # Until impact, use the same gravity and flight calculations as a basketball shot.
             super().tick()
             return
         self.frames = int((time.monotonic()-self.started)/DT)
@@ -48,6 +55,8 @@ class Snowball(Basketball):
             c.create_line(cx,floor+3,cx+6,floor+16,cx+2,floor+29,fill="#a3bcc7",tags="scene")
         c.create_line(self.hx-85,floor,edge,floor,fill="white",width=5,tags="scene")
         t = max(0,self.frames*DT-self.slide) if self.slide is not None else 0
+        # The snowman slides 20 pixels to the edge at 95 pixels/s. Its scripted drop starts
+        # after that.
         x = self.hx+95*t
         y = self.hy+0.5*GRAVITY*max(0,t-20/95)**2
         for offset, radius in ((0,19),(-30,13)):

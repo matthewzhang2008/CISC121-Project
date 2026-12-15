@@ -23,6 +23,8 @@ COLUMNS = ("Trial", "Experiment", "Mass A (kg)", "Mass B (kg)", "Restitution",
 
 def measurements(pods):
     a, b = pods
+    # These trials run along a straight track. Leftward velocity subtracts from momentum, but
+    # still adds kinetic energy.
     momentum = sum(p.mass*p.vx for p in pods)
     energy = sum(0.5*p.mass*p.vx**2 for p in pods)
     return a.vx, b.vx, momentum, energy
@@ -30,6 +32,8 @@ def measurements(pods):
 
 class Investigations:
     def __init__(self, page, records):
+        # The main menu owns the records list, so earlier trials survive a trip back to the
+        # free lab.
         self.page, self.records = page, records
         self.timer = None
         self.question = tk.StringVar()
@@ -51,6 +55,7 @@ class Investigations:
         self.run.pack(side="left")
         self.pause = PauseButton(row, self)
         self.pause.pack(side="left", padx=(8, 0))
+        # Two rows are enough for one impact: the instant before contact and the instant after.
         self.table = ttk.Treeview(page, columns=("time","a","b","p","k"), show="headings", height=2)
         for key, title in zip(self.table["columns"], ("At impact", "A velocity (m/s)", "B velocity (m/s)", "Total p (kg m/s)", "Total KE (J)")):
             self.table.heading(key, text=title)
@@ -65,6 +70,8 @@ class Investigations:
         self.prepare()
 
     def prepare(self):
+        # Look up B's mass and the rebound setting together. A starts each comparison the same
+        # way.
         self.mass, self.elasticity, question = TRIALS[self.trial.get()]
         self.question.set(f"{question}\nA starts at +3 m/s and B at rest. Gravity and friction are off. "
                           f"Rebound coefficient e = {self.elasticity}.")
@@ -92,6 +99,7 @@ class Investigations:
     def start(self):
         try:
             self.prediction = float(self.guess.get())
+            # The guess is a speed in m/s, so it must be finite and at least zero.
             if not math.isfinite(self.prediction) or self.prediction < 0:
                 raise ValueError
         except ValueError:
@@ -112,12 +120,16 @@ class Investigations:
     def tick(self):
         target = time.monotonic()-self.started
         while self.elapsed+DT <= target:
+            # Save the incoming velocities before step changes them. Record only the first
+            # contact.
             before = measurements(self.pods)
             hit = step(self.pods,self.elapsed,False,False,self.elasticity)
             self.elapsed += DT
             if hit and self.impact is None:
                 self.impact = self.elapsed
                 self.record(before, measurements(self.pods))
+            # Let the pods travel for another second so the player can see the outcome after
+            # the readings are saved.
             if self.impact is not None and self.elapsed-self.impact >= 1:
                 self.draw()
                 self.timer = None
@@ -132,9 +144,12 @@ class Investigations:
     def record(self, before, after):
         for label, values in (("Before",before), ("After",after)):
             self.table.insert("", "end", values=(label, *(f"{v:.2f}" for v in values)))
+        # Keep full precision in the notebook. Only the on-screen table rounds to two decimals.
         self.records.append((len(self.records)+1, self.trial.get(), 2, self.mass, self.elasticity,
                              self.prediction, *before[:2], *after[:2], before[2], after[2], before[3], after[3]))
         self.export.configure(text=f"Export trial notebook ({len(self.records)})", state="normal")
+        # Compare the guess to B's speed (magnitude), even though the table reports signed
+        # velocities.
         error = abs(self.prediction-abs(after[1]))
         if after[0] < 0:
             observation = "A rebounds to the left."
@@ -148,6 +163,7 @@ class Investigations:
     def save(self):
         path = filedialog.asksaveasfilename(parent=self.page, defaultextension=".csv",
                                             initialfile="collision_trials.csv", filetypes=[("CSV","*.csv")])
+        # Cancelling the file picker returns an empty path and leaves the notebook in memory.
         if path:
             try:
                 with open(path,"w",newline="",encoding="utf-8-sig") as stream:

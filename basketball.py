@@ -11,6 +11,7 @@ PIXELS_PER_METRE = 45
 BALL_MASS = 0.625
 PUSH_TIME = 0.25
 ARROW_SCALE = 5  # pixels per newton
+# Each level gives the name, centre of the rim (x, y) and width of the opening in pixels.
 LEVELS = (("Free throw", 390, 255, 100), ("Long shot", 520, 255, 90),
           ("High hoop", 560, 195, 78))
 START = (105, 325)
@@ -22,12 +23,15 @@ DT = 1 / 120
 def scored(old, new, hoop_x, hoop_y, width):
     # Follow the ball centre across the rim plane and require both edges to fit.
     if old[1] < hoop_y <= new[1]:
+        # The ball can cross between two steps. Find its horizontal position at the exact
+        # height of the rim.
         fraction = (hoop_y - old[1]) / (new[1] - old[1])
         x = old[0] + fraction * (new[0] - old[0])
         return abs(x - hoop_x) <= width / 2 - R
     return False
 
 
+# Snowball also uses this shot loop. It supplies its own target drawing and hit check.
 class Basketball:
     levels = LEVELS
     title = "Basketball"
@@ -53,6 +57,7 @@ class Basketball:
         bar.pack(pady=4)
         self.pause = PauseButton(bar, self)
         self.pause.pack(side="right", padx=(8, 0))
+        # One button changes jobs as the shot progresses: shoot, retry or advance.
         self.action = ttk.Button(bar, style="Primary.TButton")
         self.action.pack(side="left", pady=4)
         ttk.Label(page, textvariable=self.message).pack()
@@ -61,6 +66,7 @@ class Basketball:
     def begin_level(self):
         name, self.hx, self.hy, self.width = self.levels[self.level]
         self.heading.set(f"{self.title} {self.level+1}/{len(self.levels)}   {name}")
+        # Store the arrow as an offset from the release point. Negative y aims upward.
         self.aim = (52, -78)
         self.attempts = 0
         self.ready()
@@ -83,12 +89,15 @@ class Basketball:
 
     def press(self, event):
         if self.state == "ready":
+            # The player can start a drag on the ball or grab the arrow at its tip.
             tip = (START[0]+self.aim[0], START[1]+self.aim[1])
             self.dragging = min(math.dist((event.x,event.y), point) for point in (START,tip)) <= R+5
 
     def move(self, event):
         if self.dragging:
             dx, dy = event.x-START[0], event.y-START[1]
+            # At five pixels per newton, 150 pixels is the 30 N limit. Scale both axes to keep
+            # the angle.
             scale = max(1, math.hypot(dx,dy)/150)
             self.aim = (dx/scale, dy/scale)
             self.inputs.display(self.aim[0] / ARROW_SCALE, self.aim[1] / ARROW_SCALE)
@@ -112,6 +121,8 @@ class Basketball:
         force_x = self.aim[0] / ARROW_SCALE
         force_y = self.aim[1] / ARROW_SCALE
         # A longer push gives the ball more speed before release.
+        # Force times push time gives impulse. Divide by mass for m/s, then convert to pixels
+        # per second.
         self.vx = force_x * PUSH_TIME / BALL_MASS * PIXELS_PER_METRE
         self.vy = force_y * PUSH_TIME / BALL_MASS * PIXELS_PER_METRE
         self.started = time.monotonic()
@@ -120,15 +131,21 @@ class Basketball:
         self.tick()
 
     def tick(self):
+        # Work out how many physics steps should have happened since release, even if drawing
+        # was delayed.
         target = int((time.monotonic()-self.started)/DT)
         while self.frames < target:
             old = self.ball
             x, y = old
             x += self.vx * DT
+            # Gravity changes vertical speed during the step, so its contribution to distance
+            # is half of g times time squared.
             y += self.vy * DT + 0.5 * GRAVITY * DT**2
             self.ball = (x, y)
             self.vy += GRAVITY*DT
             self.frames += 1
+            # Leave a dot every six physics steps so trail spacing shows how fast the ball was
+            # moving.
             if self.trail.get() and self.frames % 6 == 0:
                 self.canvas.create_oval(x-2,y-2,x+2,y+2,fill="#4782bd",outline="",tags="trail")
             if self.hit_target(old):
@@ -164,6 +181,7 @@ class Basketball:
         self.measure.set(f"{self.target_name} from release: {(self.hx-START[0])/PIXELS_PER_METRE:.2f} m right, "
                          f"{(START[1]-self.hy)/PIXELS_PER_METRE:.2f} m up   |   Release speed: {speed:.2f} m/s")
         c = self.canvas
+        # Redraw the ball and target. The trail has its own tag so earlier dots stay visible.
         c.delete("scene")
         x, y = self.ball
         self.draw_target(c)

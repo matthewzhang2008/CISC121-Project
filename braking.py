@@ -10,8 +10,11 @@ from physics import GRAVITY, MASS
 
 def slide(speed, friction, elapsed):
     """Constant kinetic friction acts until the pod comes to rest."""
+    # On a level track, sliding friction slows the pod by mu times g. Its mass cancels out.
     deceleration = friction * GRAVITY
     stop_time = speed / deceleration
+    # Only count time spent sliding. Using a later time in this formula would send the pod
+    # backwards.
     t = min(elapsed, stop_time)
     distance = speed * t - 0.5 * deceleration * t*t
     return t, distance, max(0, speed - deceleration*t)
@@ -21,6 +24,7 @@ class BrakingLab:
     def __init__(self, page):
         self.page = page
         self.timer = None
+        # Keep one previous result so players can compare surfaces or double the launch speed.
         self.last = None
         ttk.Label(page, text="Stopping distance", style="Title.TLabel").pack(pady=5)
         ttk.Label(page, text="Run at 2 m/s, then double the speed on the same surface. How far will the pod slide?").pack()
@@ -34,6 +38,7 @@ class BrakingLab:
             box = ttk.Combobox(row, values=values, width=5, state="readonly")
             box.current(0)
             box.pack(side="left", padx=(0, 12))
+            # Show the new starting conditions as soon as the player chooses them.
             box.bind("<<ComboboxSelected>>", lambda event: self.preview())
             self.inputs.append(box)
         ttk.Label(row, text="Your prediction (m)").pack(side="left")
@@ -66,6 +71,7 @@ class BrakingLab:
         except ValueError:
             self.feedback.set("Enter a predicted distance of zero or more metres.")
             return
+        # Keep the starting speed, surface and prediction fixed until the pod stops.
         for widget in [*self.inputs, self.guess, self.run]:
             widget.configure(state="disabled")
         self.pause.active(True)
@@ -99,6 +105,8 @@ class BrakingLab:
         t, distance, speed = slide(self.speed, self.mu, elapsed)
         start_energy = MASS*self.speed**2 / 2
         kinetic = MASS*speed**2 / 2
+        # Both bars use the starting kinetic energy as their scale. Energy lost to friction
+        # shows up as thermal gain.
         for label, value, y, colour in (("Kinetic", kinetic, 52, "#327fc4"),
                                          ("Thermal gain", start_energy-kinetic, 84, "#d68b32")):
             c.create_text(42, y, text=label, anchor="w", fill="#164781")
