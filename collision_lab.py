@@ -13,10 +13,13 @@ from investigations import Investigations
 from braking import BrakingLab
 
 
+# The free lab keeps each pod, its force controls and its drawing in the same order.
 class Lab:
     def __init__(self, root):
         self.root = root
 
+        # The checkboxes share these Tk variables with the simulation. A click changes what the
+        # next physics step reads.
         self.gravity = tk.BooleanVar()
         self.friction = tk.BooleanVar()
         self.status = tk.StringVar()
@@ -29,6 +32,7 @@ class Lab:
         self.c.mouse("<ButtonRelease-1>", self.release)
         self.editor = ttk.Frame(root)
         self.editor.pack(anchor="w")
+        # Each callback remembers its own pod index (i=i), so editing B's force only changes B.
         self.inputs = [ForceInputs(self.editor, name, 25, lambda x, y, i=i: self.set_force(i, x, y))
                        for i, name in enumerate(("Pod A", "Pod B"))]
         self.measure = tk.StringVar()
@@ -45,6 +49,7 @@ class Lab:
         ttk.Button(bar, text="Launch", style="Primary.TButton", command=self.launch).pack(side="left")
         ttk.Button(bar, text="Try again", command=self.reset).pack(side="left", padx=6)
         ttk.Label(root, textvariable=self.status).pack(anchor="w")
+        # Starting values for Try again: x, y, horizontal force and vertical force.
         self.setup = [(150, 220, 8, 0), (625, 145, -5, 0)]
         self.timer = None
         self.reset()
@@ -53,6 +58,7 @@ class Lab:
         i = len(self.pods)
         if self.running or i >= 4:
             return
+        # Look along the top of the arena for space to fit another whole pod.
         for x in range(100, WIDTH-50, 80):
             if all(math.hypot(x-p.x, 80-p.y) > 2*RADIUS for p in self.pods):
                 break
@@ -74,6 +80,7 @@ class Lab:
         self.add.configure(state="normal" if len(self.setup)<4 else "disabled")
         self.running = False
         self.drag = None
+        # Build fresh pods from the saved setup so a retry starts with zero velocity.
         self.pods = [Pod(*values) for values in self.setup]
         for fields, pod in zip(self.inputs, self.pods):
             fields.enabled(True)
@@ -95,10 +102,13 @@ class Lab:
         if self.running:
             return
         for i, p in enumerate(self.pods):
+            # Check the arrow handle first. A short arrow can put its handle inside the pod.
             if math.dist((e.x, e.y), self.handle(p)) <= 10:
                 self.drag = (i, "aim", 0, 0)
                 return
             if math.hypot(e.x-p.x, e.y-p.y) <= RADIUS:
+                # Remember where the player grabbed the pod so its centre doesn't jump to the
+                # mouse.
                 self.drag = (i, "place", e.x-p.x, e.y-p.y)
                 return
 
@@ -112,6 +122,8 @@ class Lab:
         p = self.pods[i]
         if mode == "aim":
             dx, dy = e.x-p.x, e.y-p.y
+            # Four pixels of arrow represent one newton. For longer drags, cap the force at 25
+            # N and keep its direction.
             divisor = max(4, math.hypot(dx, dy)/25)
             p.fx, p.fy = dx/divisor, dy/divisor
             self.inputs[i].display(p.fx, p.fy)
@@ -130,6 +142,7 @@ class Lab:
             return
         for fields in self.inputs:
             fields.enabled(False)
+        # Save the player's positions and forces before the first step moves anything.
         self.setup = [(p.x, p.y, p.fx, p.fy) for p in self.pods]
         self.pause.active(True)
         self.add.state(["disabled"])
@@ -142,6 +155,8 @@ class Lab:
 
     def tick(self):
         target = min(10, time.monotonic()-self.started)
+        # Catch up to the clock in 1/120-second steps. One screen refresh can cover several
+        # steps.
         while self.elapsed + DT <= target + 1e-9:
             self.hit |= step(self.pods, self.elapsed, self.gravity.get(), self.friction.get())
             self.elapsed += DT
@@ -149,6 +164,8 @@ class Lab:
                         "Applying your push..." if self.elapsed < PUSH_TIME else "Push finished. Watch where the pods go.")
         self.draw()
         if target < 10:
+            # Ask Tk to draw the next frame later so it can handle clicks like Pause in
+            # between.
             self.timer = self.root.after(16, self.tick)
         else:
             self.timer = None
@@ -158,6 +175,8 @@ class Lab:
 
     def draw(self):
         a, b = self.pods[:2]
+        # The ruler reads metres and treats up as positive. Canvas coordinates count down from
+        # the top.
         dx, dy = (b.x-a.x)/PIXELS_PER_METRE, (a.y-b.y)/PIXELS_PER_METRE
         self.measure.set(f"B relative to A: x {dx:+.2f} m, y {dy:+.2f} m   |   Centre distance {math.hypot(dx,dy):.2f} m"
                          f"   |   Speed A {math.hypot(a.vx,a.vy):.2f}, B {math.hypot(b.vx,b.vy):.2f} m/s")
@@ -187,6 +206,8 @@ from basketball import Basketball
 from snowball import Snowball
 
 
+# One window hosts all the screens. The game keeps settings and the trial notebook when a page
+# closes.
 class Game:
     def __init__(self, root):
         self.root = root
@@ -204,6 +225,7 @@ class Game:
         self.home()
 
     def screen(self):
+        # Cancel the old page's next frame before destroying the widgets it would draw on.
         if self.activity_instance and self.activity_instance.timer is not None:
             self.page.after_cancel(self.activity_instance.timer)
         self.activity_instance = None
@@ -239,6 +261,8 @@ class Game:
 
     def activity(self):
         page = self.screen()
+        # Activity screens share this row. Each lab can add its own navigation beside Main
+        # menu.
         self.nav = ttk.Frame(page)
         self.nav.pack(fill="x", pady=(0, 6))
         ttk.Button(self.nav, text="Main menu", command=self.home).pack(side="left")
@@ -249,6 +273,7 @@ class Game:
         body = ttk.Frame(page)
         body.pack(expand=True)
         ttk.Label(body, text="Choose a challenge", style="Title.TLabel").pack(anchor="w", pady=(0, 16))
+        # Keep the challenge class with its description so each button opens the matching game.
         for activity, detail in ((Basketball, "Aim a shot through three hoops."),
                                  (Snowball, "Reach the snowman on two icy ledges.")):
             row = ttk.Frame(body)
@@ -313,6 +338,7 @@ class Game:
 if __name__ == "__main__":
     window = tk.Tk()
     Game(window)
+    # Tk waits here for clicks, key presses and scheduled animation frames.
     window.mainloop()
 
 
